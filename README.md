@@ -201,8 +201,8 @@ This follows the FHIR standard for Transaction Bundles for persisting resources.
 
 ## License
 
-[Insert license here]
+This project is licensed under the Apache License, Version 2.0. See the `LICENSE` file for details.
 
 ## Author
 
-[Insert author here]
+Patrick Werner

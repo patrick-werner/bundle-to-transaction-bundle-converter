@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Converts FHIR Bundles to Transaction Bundles.
-All resources are persisted with POST requests within the transaction.
+By default, resources are persisted with PUT update requests within the transaction.
+Optionally, POST create requests can be used.
 """
 
 import json
@@ -139,13 +140,18 @@ def validate_and_clean_references(bundle: Dict[str, Any]) -> int:
     return invalid_count, invalid_references
 
 
-def convert_to_transaction_bundle(bundle: Dict[str, Any], tags: Optional[List[str]] = None) -> Dict[str, Any]:
+def convert_to_transaction_bundle(
+    bundle: Dict[str, Any],
+    tags: Optional[List[str]] = None,
+    request_method: str = "PUT"
+) -> Dict[str, Any]:
     """
     Converts a FHIR Bundle to a Transaction Bundle.
     
     Args:
         bundle: The original bundle
         tags: Optional list of tags to add to each resource
+        request_method: FHIR transaction request method ("PUT" or "POST")
         
     Returns:
         The converted Transaction Bundle
@@ -164,12 +170,24 @@ def convert_to_transaction_bundle(bundle: Dict[str, Any], tags: Optional[List[st
     if "identifier" in bundle:
         transaction_bundle["identifier"] = bundle["identifier"]
     
+    request_method = request_method.upper()
+    if request_method not in {"PUT", "POST"}:
+        raise ValueError(f"Unsupported request method: {request_method}. Use PUT or POST.")
+
     # Process all entries
     if "entry" in bundle:
         for entry in bundle["entry"]:
             if "resource" in entry:
                 resource = entry["resource"]
                 resource_type = resource.get("resourceType")
+                resource_id = resource.get("id")
+
+                if not resource_type:
+                    raise ValueError("Resource without 'resourceType' found; cannot build transaction request")
+                if request_method == "PUT" and not resource_id:
+                    raise ValueError(
+                        f"Resource of type '{resource_type}' has no 'id'; cannot create PUT update URL"
+                    )
                 
                 # TEMPORARY FIX: Clean empty references (TODO: remove when source data is fixed)
                 clean_empty_references(resource)
@@ -182,8 +200,8 @@ def convert_to_transaction_bundle(bundle: Dict[str, Any], tags: Optional[List[st
                 transaction_entry = {
                     "resource": resource,
                     "request": {
-                        "method": "POST",
-                        "url": resource_type
+                        "method": request_method,
+                        "url": f"{resource_type}/{resource_id}" if request_method == "PUT" else resource_type
                     }
                 }
                 
@@ -196,7 +214,13 @@ def convert_to_transaction_bundle(bundle: Dict[str, Any], tags: Optional[List[st
     return transaction_bundle
 
 
-def process_bundles(input_dir: str, output_dir: str, tags: Optional[List[str]] = None, fhir_server_url: Optional[str] = None):
+def process_bundles(
+    input_dir: str,
+    output_dir: str,
+    tags: Optional[List[str]] = None,
+    fhir_server_url: Optional[str] = None,
+    request_method: str = "PUT"
+):
     """
     Processes all bundles from the input directory and saves
     the Transaction Bundles to the output directory.
@@ -206,6 +230,7 @@ def process_bundles(input_dir: str, output_dir: str, tags: Optional[List[str]] =
         output_dir: Path to output directory
         tags: Optional list of tags for all resources
         fhir_server_url: Optional FHIR server URL to POST transaction bundles to
+        request_method: FHIR transaction request method ("PUT" or "POST")
     """
     input_path = Path(input_dir)
     output_path = Path(output_dir)
@@ -263,7 +288,7 @@ def process_bundles(input_dir: str, output_dir: str, tags: Optional[List[str]] =
                     print(f"    - {ref}")
             
             # Convert to Transaction Bundle
-            transaction_bundle = convert_to_transaction_bundle(bundle, tags)
+            transaction_bundle = convert_to_transaction_bundle(bundle, tags, request_method)
             
             # Create output file
             output_file = output_path / json_file.name
@@ -362,6 +387,7 @@ Examples:
   %(prog)s -t "http://example.org|import" -t "http://example.org|verified"
   %(prog)s --fhir-server https://fhir.example.com
   %(prog)s -i bundles -s https://fhir.example.com -t "http://example.org|import"
+  %(prog)s --request-method POST
         """
     )
     
@@ -389,10 +415,23 @@ Examples:
         dest='fhir_server_url',
         help='FHIR server URL to POST transaction bundles to (e.g., https://fhir.example.com)'
     )
+
+    parser.add_argument(
+        '-m', '--request-method',
+        default='PUT',
+        choices=['PUT', 'POST', 'put', 'post'],
+        help='Transaction request method for bundle entries: PUT (default) or POST'
+    )
     
     args = parser.parse_args()
     
-    process_bundles(args.input_dir, args.output_dir, args.tags, args.fhir_server_url)
+    process_bundles(
+        args.input_dir,
+        args.output_dir,
+        args.tags,
+        args.fhir_server_url,
+        args.request_method.upper()
+    )
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # FHIR Bundle to Transaction Bundle Converter
 
-A Python script to convert FHIR Bundles into Transaction Bundles. All resources are configured with POST requests for persistence within a transaction.
+A Python script to convert FHIR Bundles into Transaction Bundles. By default, resources are configured with PUT update requests; optionally, POST create requests can be used.
 
 ## How It Works
 
@@ -8,7 +8,7 @@ The script:
 - Reads all JSON files from an input directory
 - Converts each bundle to a Transaction Bundle
 - Changes the bundle type to `"transaction"`
-- Adds a `request` block with `POST` method to each entry
+- Adds a `request` block to each entry (`PUT` by default, optional `POST`)
 - Validates all internal references and removes unresolvable ones (with warnings)
 - Cleans empty reference fields (temporary fix)
 - Preserves original metadata (ID, Meta, Identifier)
@@ -63,6 +63,9 @@ Or short:
 
 ```bash
 python3 convert_to_transaction_bundle.py -i bundles -o transaction-bundles
+
+# Optional: use POST instead of default PUT
+python3 convert_to_transaction_bundle.py --request-method POST
 ```
 
 ### Parameters
@@ -72,6 +75,7 @@ python3 convert_to_transaction_bundle.py -i bundles -o transaction-bundles
 | `--input-dir` | `-i` | `bundles` | Directory containing input bundles |
 | `--output-dir` | `-o` | `transaction-bundles` | Directory for output bundles |
 | `--tag` | `-t` | - | Tag for all resources (can be specified multiple times) |
+| `--request-method` | `-m` | `PUT` | Entry request method: `PUT` (update) or `POST` (create) |
 | `--fhir-server` | `-s` | - | FHIR server URL to POST transaction bundles to |
 | `--help` | `-h` | - | Show help |
 
@@ -146,8 +150,8 @@ python3 convert_to_transaction_bundle.py -t "processed"
         "name": [{"family": "Mustermann"}]
       },
       "request": {
-        "method": "POST",
-        "url": "Patient"
+        "method": "PUT",
+        "url": "Patient/patient-123"
       }
     }
   ]
@@ -194,10 +198,12 @@ FHIR Server Posts:
 ## Transaction Request Structure
 
 Each resource receives a `request` block with:
-- `method`: `"POST"` - For creating new resources
-- `url`: The ResourceType (e.g., `"Patient"`, `"Observation"`, etc.)
+- `method`: Configurable via `--request-method` (`PUT` default, optional `POST`)
+- `url` for `PUT`: `"<ResourceType>/<id>"` (e.g., `"Patient/patient-123"`)
+- `url` for `POST`: `"<ResourceType>"` (e.g., `"Patient"`)
 
-This follows the FHIR standard for Transaction Bundles for persisting resources.
+This follows the FHIR standard for Transaction Bundles.  
+Note: For `PUT`, every resource must have an `id`.
 
 ## License
 

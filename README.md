@@ -190,6 +190,7 @@ FHIR Server Posts:
 
 - If the input directory doesn't exist, an error message is displayed
 - Malformed JSON files are skipped and listed in the summary
+- JSON files that are not FHIR Bundles (`resourceType != "Bundle"`) are skipped with a warning
 - The output directory is created automatically if it doesn't exist
 - If the output directory already contains files, you'll be prompted to clear it first
 - Unresolvable internal references (e.g., to missing Goals or duplicate IDs) are automatically removed with warnings

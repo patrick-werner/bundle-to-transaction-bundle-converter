@@ -271,6 +271,7 @@ def process_bundles(
     
     success_count = 0
     error_count = 0
+    skipped_count = 0
     post_success_count = 0
     post_error_count = 0
     
@@ -279,6 +280,18 @@ def process_bundles(
             # Read bundle
             with open(json_file, 'r', encoding='utf-8') as f:
                 bundle = json.load(f)
+
+            # Skip non-Bundle JSON files
+            if not isinstance(bundle, dict):
+                print(f"⚠ {json_file.name}: Skipped (JSON root is not an object)")
+                skipped_count += 1
+                continue
+
+            if bundle.get("resourceType") != "Bundle":
+                actual_type = bundle.get("resourceType", "missing")
+                print(f"⚠ {json_file.name}: Skipped (resourceType is '{actual_type}', expected 'Bundle')")
+                skipped_count += 1
+                continue
             
             # Validate and clean unresolvable references
             invalid_refs, invalid_ref_list = validate_and_clean_references(bundle)
@@ -365,6 +378,7 @@ def process_bundles(
     print(f"\n{'='*60}")
     print(f"Processing completed:")
     print(f"  Successful: {success_count}")
+    print(f"  Skipped:    {skipped_count}")
     print(f"  Errors:     {error_count}")
     print(f"  Output:     {output_path.absolute()}")
     if fhir_server_url:
